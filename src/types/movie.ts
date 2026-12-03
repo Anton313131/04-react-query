@@ -1,3 +1,8 @@
+export interface SearchCriteria {
+  query: string;
+  page: number;
+}
+
 export interface Movie {
   id: number;
   poster_path: string | null;

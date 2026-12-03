@@ -1,8 +1,9 @@
 import axios from "axios";
-import type { Movie } from "../types/movie";
+import type { Movie, SearchCriteria } from "../types/movie";
 
-interface MovieSearchResponse {
+export interface MovieSearchResponse {
   results: Movie[];
+  total_pages: number;
 }
 
 function isMovie(value: unknown): value is Movie {
@@ -27,18 +28,18 @@ function isMovie(value: unknown): value is Movie {
 }
 
 export async function fetchMovies(
-  query: string,
+  { query, page }: SearchCriteria,
   signal: AbortSignal,
-): Promise<Movie[]> {
+): Promise<MovieSearchResponse> {
   const token: unknown = import.meta.env.VITE_TMDB_TOKEN;
   if (typeof token !== "string" || !token.trim()) {
     throw new Error("Missing TMDB access token");
   }
 
-  const { data } = await axios.get<MovieSearchResponse>(
+  const { data } = await axios.get<unknown>(
     "https://api.themoviedb.org/3/search/movie",
     {
-      params: { query },
+      params: { query, page },
       headers: { Authorization: `Bearer ${token.trim()}` },
       signal,
     },
@@ -49,10 +50,14 @@ export async function fetchMovies(
     data === null ||
     !("results" in data) ||
     !Array.isArray(data.results) ||
-    !data.results.every(isMovie)
+    !data.results.every(isMovie) ||
+    !("total_pages" in data) ||
+    typeof data.total_pages !== "number" ||
+    !Number.isSafeInteger(data.total_pages) ||
+    data.total_pages < 0
   ) {
     throw new Error("Invalid TMDB search response");
   }
 
-  return data.results;
+  return { results: data.results, total_pages: data.total_pages };
 }

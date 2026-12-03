@@ -1,6 +1,8 @@
 # Movie search
 
-Search TMDB by movie title. Select a result to see its overview, release date, and rating.
+Search TMDB by movie title and browse paginated results. Select a movie to see its overview, release date, and rating.
+
+TanStack Query caches each search and page for five minutes. A new search starts on page one. Pagination stops at TMDB's 500-page limit.
 
 ## Run locally
 
@@ -8,7 +10,7 @@ Search TMDB by movie title. Select a result to see its overview, release date, a
 2. Copy `.env.example` to `.env.local`. Set `VITE_TMDB_TOKEN` to your TMDB API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api).
 3. Run `npm run dev`.
 
-Run `npm run lint` and `npm run build` to check the project.
+Run `npm run lint`, `npm run format:check`, and `npm run build` to check the project.
 
 ## Deploy to Vercel
 

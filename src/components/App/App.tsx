@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
+import ReactPaginateImport from "react-paginate";
 import { fetchMovies } from "../../services/movieService";
-import type { Movie } from "../../types/movie";
+import type { Movie, SearchCriteria } from "../../types/movie";
 import ErrorMessage from "../ErrorMessage/ErrorMessage";
 import Loader from "../Loader/Loader";
 import MovieGrid from "../MovieGrid/MovieGrid";
@@ -9,59 +11,80 @@ import MovieModal from "../MovieModal/MovieModal";
 import SearchBar from "../SearchBar/SearchBar";
 import css from "./App.module.css";
 
-type SearchState =
-  | { kind: "idle" }
-  | { kind: "loading" }
-  | { kind: "success"; movies: Movie[] }
-  | { kind: "error" };
-
 const emptyResultsToastId = "empty-results";
 
+function resolvePaginationComponent(
+  module: typeof ReactPaginateImport | { default: typeof ReactPaginateImport },
+): typeof ReactPaginateImport {
+  return "default" in module ? module.default : module;
+}
+
+// The package's CommonJS bundle can wrap its component in a default export.
+const ReactPaginate = resolvePaginationComponent(ReactPaginateImport);
+
 export default function App() {
-  const [search, setSearch] = useState<SearchState>({ kind: "idle" });
+  const [criteria, setCriteria] = useState<SearchCriteria>({
+    query: "",
+    page: 1,
+  });
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
-  const activeRequest = useRef<AbortController>(null);
+  const { data, isFetching, isError, isSuccess, isPlaceholderData, refetch } =
+    useQuery({
+      queryKey: ["movies", criteria.query, criteria.page],
+      queryFn: ({ signal }) => fetchMovies(criteria, signal),
+      enabled: criteria.query !== "",
+      staleTime: 5 * 60 * 1000,
+      retry: false,
+      placeholderData: (previousData, previousQuery) =>
+        previousQuery?.queryKey[1] === criteria.query
+          ? previousData
+          : undefined,
+    });
+  const pageCount = Math.min(data?.total_pages ?? 0, 500);
 
   useEffect(() => {
-    return () => {
-      activeRequest.current?.abort();
-    };
-  }, []);
+    if (isSuccess && !isPlaceholderData && data.results.length === 0) {
+      toast.error("No movies found for your request.", {
+        id: emptyResultsToastId,
+      });
+    }
+  }, [criteria, data, isSuccess, isPlaceholderData]);
 
   const closeMovie = useCallback(() => setSelectedMovie(null), []);
 
-  async function searchMovies(query: string): Promise<void> {
-    activeRequest.current?.abort();
-    const controller = new AbortController();
-    activeRequest.current = controller;
+  function searchMovies(query: string): void {
     toast.dismiss(emptyResultsToastId);
-    setSearch({ kind: "loading" });
-
-    try {
-      const movies = await fetchMovies(query, controller.signal);
-      if (controller.signal.aborted) return;
-
-      setSearch({ kind: "success", movies });
-      if (movies.length === 0) {
-        toast.error("No movies found for your request.", {
-          id: emptyResultsToastId,
-        });
-      }
-    } catch {
-      if (!controller.signal.aborted) setSearch({ kind: "error" });
-    } finally {
-      if (activeRequest.current === controller) activeRequest.current = null;
+    if (query === criteria.query && criteria.page === 1 && isError) {
+      void refetch();
+      return;
     }
+    setCriteria({ query, page: 1 });
   }
 
   return (
     <>
-      <SearchBar onSubmit={(query) => void searchMovies(query)} />
+      <SearchBar onSubmit={searchMovies} />
       <main className={css.app}>
-        {search.kind === "loading" && <Loader />}
-        {search.kind === "error" && <ErrorMessage />}
-        {search.kind === "success" && search.movies.length > 0 && (
-          <MovieGrid movies={search.movies} onSelect={setSelectedMovie} />
+        {isFetching && <Loader />}
+        {isError && <ErrorMessage />}
+        {isSuccess && data.results.length > 0 && (
+          <MovieGrid movies={data.results} onSelect={setSelectedMovie} />
+        )}
+        {isSuccess && pageCount > 1 && (
+          <ReactPaginate
+            pageCount={pageCount}
+            pageRangeDisplayed={5}
+            marginPagesDisplayed={1}
+            onPageChange={({ selected }) =>
+              setCriteria((previous) => ({ ...previous, page: selected + 1 }))
+            }
+            forcePage={criteria.page - 1}
+            containerClassName={css.pagination}
+            activeClassName={css.active}
+            nextLabel="→"
+            previousLabel="←"
+            disableInitialCallback
+          />
         )}
       </main>
       <footer className={css.attribution}>
