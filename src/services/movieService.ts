@@ -1,5 +1,10 @@
 import axios from "axios";
-import type { Movie, SearchCriteria } from "../types/movie";
+import type { Movie } from "../types/movie";
+
+export interface SearchCriteria {
+  query: string;
+  page: number;
+}
 
 export interface MovieSearchResponse {
   results: Movie[];
@@ -36,7 +41,7 @@ export async function fetchMovies(
     throw new Error("Missing TMDB access token");
   }
 
-  const { data } = await axios.get<unknown>(
+  const response = await axios.get<MovieSearchResponse>(
     "https://api.themoviedb.org/3/search/movie",
     {
       params: { query, page },
@@ -44,6 +49,7 @@ export async function fetchMovies(
       signal,
     },
   );
+  const data: unknown = response.data;
 
   if (
     typeof data !== "object" ||
